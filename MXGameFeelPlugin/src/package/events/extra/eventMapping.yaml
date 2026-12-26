@@ -1,0 +1,13 @@
+﻿events:
+  game_impact_light:
+    waveform: subtle_collision
+  game_recoil:
+    waveform: sharp_collision
+  game_impact_heavy:
+    waveform: damp_collision
+  game_rumble_pulse:
+    waveform: knock
+  game_state_clunk:
+    waveform: sharp_state_change
+  game_alert_hit:
+    waveform: angry_alert
