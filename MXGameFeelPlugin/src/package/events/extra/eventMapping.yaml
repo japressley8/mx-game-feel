@@ -1,13 +1,8 @@
-﻿events:
-  game_impact_light:
-    waveform: subtle_collision
-  game_recoil:
-    waveform: sharp_collision
-  game_impact_heavy:
-    waveform: damp_collision
-  game_rumble_pulse:
-    waveform: knock
-  game_state_clunk:
-    waveform: sharp_state_change
-  game_alert_hit:
-    waveform: angry_alert
+﻿haptics:
+  game_impact_light: { DEFAULT: subtle_collision }
+  game_recoil: { DEFAULT: sharp_collision }
+  game_impact_heavy: { DEFAULT: damp_collision }
+  game_rumble_pulse: { DEFAULT: knock }
+  game_state_clunk: { DEFAULT: sharp_state_change }
+  game_state_damp: { DEFAULT: damp_state_change }
+  game_alert_hit: { DEFAULT: angry_alert }

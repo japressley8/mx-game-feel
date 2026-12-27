@@ -1,119 +1,235 @@
 ﻿using System;
+using System.Collections.Concurrent;
+using System.IO;
 using Loupedeck.MXGameFeelPlugin.Settings;
 
 namespace Loupedeck.MXGameFeelPlugin.Actions
 {
-    public class ToggleMuteCommand : PluginDynamicCommand
+    public abstract class IconCommandBase : PluginDynamicCommand
     {
-        public ToggleMuteCommand() : base("Mute / Unmute Haptics", "Toggle MX Game Feel haptics on or off", "MX Game Feel") { }
+        private static readonly ConcurrentDictionary<string, BitmapImage?> IconCache = new();
+        private readonly string _fallbackIcon;
+        private bool _subscribed;
+
+        protected IconCommandBase(string displayName, string description, string fallbackIcon)
+            : base(displayName, description, "MX Game Feel")
+        {
+            _fallbackIcon = fallbackIcon;
+        }
+
+        protected virtual string GetIconName(MXGameFeelPlugin plugin) => _fallbackIcon;
+
+        private static BitmapImage? LoadEmbeddedIcon(string iconName)
+        {
+            return IconCache.GetOrAdd(iconName, name =>
+            {
+                var asm = typeof(MXGameFeelPlugin).Assembly;
+                string suffix = $".{name}.png";
+                string? resName = Array.Find(
+                    asm.GetManifestResourceNames(),
+                    r => r.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+                if (resName == null) return null;
+
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream == null) return null;
+
+                using var ms = new MemoryStream();
+                stream.CopyTo(ms);
+                return BitmapImage.FromArray(ms.ToArray());
+            });
+        }
+
+        protected override BitmapImage GetCommandImage(string actionParameter, PluginImageSize imageSize)
+        {
+            string iconName = _fallbackIcon;
+            if (this.Plugin is MXGameFeelPlugin p)
+            {
+                if (!_subscribed)
+                {
+                    _subscribed = true;
+                    p.UiStateChanged += () => this.ActionImageChanged();
+                }
+                iconName = GetIconName(p);
+            }
+
+            var img = LoadEmbeddedIcon(iconName);
+            if (img != null) return img;
+
+            return base.GetCommandImage(actionParameter, imageSize);
+        }
+    }
+
+    public class ToggleMuteCommand : IconCommandBase
+    {
+        public ToggleMuteCommand() : base("Mute", "Toggle MX Game Feel haptics on or off", "mute_on") { }
+
+        protected override string GetIconName(MXGameFeelPlugin p) =>
+            p.Store.Data.IsMuted ? "mute_off" : "mute_on";
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
+            string prev = p.Store.Data.IsMuted ? "Muted" : "On";
             p.Store.Data.IsMuted = !p.Store.Data.IsMuted;
+            string next = p.Store.Data.IsMuted ? "Muted" : "On";
             p.Store.Save();
+            this.ActionImageChanged();
+            p.NotifyStateChanged();
+            p.Toast.Show($"Haptics: {prev} → {next}");
             if (!p.Store.Data.IsMuted) p.RaiseRawEvent("game_impact_light");
         }
     }
 
-    public class CycleSensitivityCommand : PluginDynamicCommand
+    public class CycleSensitivityCommand : IconCommandBase
     {
-        public CycleSensitivityCommand() : base("Cycle Sensitivity (Session)", "Temporarily cycle Low/Medium/High sensitivity", "MX Game Feel") { }
+        public CycleSensitivityCommand() : base("Sensitivity", "Cycle Low / Medium / High audio sensitivity", "sens_med") { }
+
+        protected override string GetIconName(MXGameFeelPlugin p) =>
+            p.Store.ResolveEffectiveDsp(p.ActiveGameExe).Sensitivity switch
+            {
+                SensitivityLevel.Low  => "sens_low",
+                SensitivityLevel.High => "sens_high",
+                _                     => "sens_med"
+            };
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
-            var cur = p.Store.ResolveEffective(p.ActiveGameExe).Sensitivity ?? SensitivityLevel.Medium;
-            p.Store.SessionOverrides.Sensitivity = (SensitivityLevel)(((int)cur + 1) % 3);
+            var prev = p.Store.ResolveEffectiveDsp(p.ActiveGameExe).Sensitivity;
+            var next = (SensitivityLevel)(((int)prev + 1) % 3);
+            p.Store.SessionOverrides.Sensitivity = next;
+            this.ActionImageChanged();
+            p.NotifyStateChanged();
+            p.Toast.Show($"Sensitivity: {prev} → {next}");
             p.RaiseRawEvent("game_impact_light");
         }
     }
 
-    public class CycleProfileCommand : PluginDynamicCommand
+    public class CycleProfileCommand : IconCommandBase
     {
-        public CycleProfileCommand() : base("Cycle Haptic Profile (Session)", "Temporarily cycle Balanced/FPS/Racing/RPG/Subtle", "MX Game Feel") { }
+        public CycleProfileCommand() : base("Profile", "Cycle built-in and custom haptic presets", "prof_balanced") { }
+
+        protected override string GetIconName(MXGameFeelPlugin p) =>
+            p.Store.ResolveEffectiveDsp(p.ActiveGameExe).IconKey.ToLowerInvariant() switch
+            {
+                "fps"    => "prof_fps",
+                "racing" => "prof_racing",
+                "rpg"    => "prof_rpg",
+                "subtle" => "prof_subtle",
+                _        => "prof_balanced"
+            };
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
-            var cur = p.Store.ResolveEffective(p.ActiveGameExe).Profile ?? HapticProfile.Balanced;
-            p.Store.SessionOverrides.Profile = (HapticProfile)(((int)cur + 1) % 5);
+            var presets = p.Store.GetOrderedPresets();
+            if (presets.Count == 0) return;
+
+            var cur = p.Store.ResolveEffectiveDsp(p.ActiveGameExe);
+            int idx = presets.FindIndex(x => string.Equals(x.Id, cur.PresetId, StringComparison.OrdinalIgnoreCase));
+            var next = presets[(idx + 1) % presets.Count];
+
+            p.Store.SessionOverrides.PresetId = next.Id;
+            this.ActionImageChanged();
+            p.NotifyStateChanged();
+            p.Toast.Show($"Preset: {cur.PresetName} → {next.Name}");
             p.RaiseRawEvent("game_state_clunk");
         }
     }
 
-    public class CycleEngineModeCommand : PluginDynamicCommand
+    public class CycleDensityCommand : IconCommandBase
     {
-        public CycleEngineModeCommand() : base("Cycle Engine Mode (Session)", "Temporarily cycle Auto/TelemetryOnly/AudioOnly", "MX Game Feel") { }
-        protected override void RunCommand(string actionParameter)
-        {
-            var p = (MXGameFeelPlugin)Plugin;
-            var cur = p.Store.ResolveEffective(p.ActiveGameExe).Engine ?? EngineMode.Auto;
-            p.Store.SessionOverrides.Engine = (EngineMode)(((int)cur + 1) % 3);
-            p.RaiseRawEvent("game_state_clunk");
-        }
-    }
+        public CycleDensityCommand() : base("Density", "Cycle Crisp / Balanced / Dense cooldown", "dens_balanced") { }
 
-    public class CycleDensityCommand : PluginDynamicCommand
-    {
-        public CycleDensityCommand() : base("Cycle Haptic Density (Session)", "Temporarily cycle Crisp/Balanced/Dense cooldown", "MX Game Feel") { }
+        protected override string GetIconName(MXGameFeelPlugin p) =>
+            p.Store.ResolveEffectiveDsp(p.ActiveGameExe).Density switch
+            {
+                HapticDensity.Crisp => "dens_crisp",
+                HapticDensity.Dense => "dens_dense",
+                _                   => "dens_balanced"
+            };
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
-            var cur = p.Store.ResolveEffective(p.ActiveGameExe).Density ?? HapticDensity.Balanced;
-            p.Store.SessionOverrides.Density = (HapticDensity)(((int)cur + 1) % 3);
+            var prev = p.Store.ResolveEffectiveDsp(p.ActiveGameExe).Density;
+            var next = (HapticDensity)(((int)prev + 1) % 3);
+            p.Store.SessionOverrides.Density = next;
+            this.ActionImageChanged();
+            p.NotifyStateChanged();
+            p.Toast.Show($"Density: {prev} → {next}");
             p.RaiseRawEvent("game_impact_light");
         }
     }
 
-    public class SaveForGameCommand : PluginDynamicCommand
+    public class SaveForGameCommand : IconCommandBase
     {
-        public SaveForGameCommand() : base("Save Current Settings for Game", "Persist active quick-toggle overrides to the current game", "MX Game Feel") { }
+        public SaveForGameCommand() : base("Save Game", "Save current settings to the active whitelisted game", "save_game") { }
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
-            p.Store.SaveCurrentForGame(p.ActiveGameExe);
+            var game = p.ActiveGameExe;
+            if (string.IsNullOrWhiteSpace(game))
+            {
+                p.Toast.Show("Save Game: Whitelist app first");
+                return;
+            }
+            p.Store.SaveCurrentForGame(game);
+            p.NotifyStateChanged();
+            p.Toast.Show($"Saved profile → {game}");
             p.RaiseRawEvent("game_state_clunk");
         }
     }
 
-    public class SaveAsDefaultCommand : PluginDynamicCommand
+    public class SaveAsDefaultCommand : IconCommandBase
     {
-        public SaveAsDefaultCommand() : base("Save Current Settings as Default", "Persist active settings as global defaults for all games", "MX Game Feel") { }
+        public SaveAsDefaultCommand() : base("Save Default", "Save current settings as global default", "save_default") { }
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
             p.Store.SaveCurrentAsDefault(p.ActiveGameExe);
+            p.NotifyStateChanged();
+            p.Toast.Show("Saved → Global Default");
             p.RaiseRawEvent("game_state_clunk");
         }
     }
 
-    public class ClearGameSettingsCommand : PluginDynamicCommand
+    public class ClearGameSettingsCommand : IconCommandBase
     {
-        public ClearGameSettingsCommand() : base("Clear Game Settings", "Reset the active game to inherit global defaults", "MX Game Feel") { }
+        public ClearGameSettingsCommand() : base("Clear Game", "Reset active game to global defaults", "clear_game") { }
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
+            var game = p.ActiveGameExe ?? "Session";
             p.Store.ClearGameSettings(p.ActiveGameExe);
+            p.NotifyStateChanged();
+            p.Toast.Show($"Reset {game} → Default");
             p.RaiseRawEvent("game_impact_light");
         }
     }
 
-    public class IgnoreCurrentAppCommand : PluginDynamicCommand
+    public class ToggleWhitelistAppCommand : IconCommandBase
     {
-        public IgnoreCurrentAppCommand() : base("Ignore Current App", "Add the focused app's .exe to the blacklist", "MX Game Feel") { }
+        public ToggleWhitelistAppCommand() : base("Whitelist App", "Add or remove the focused app from the haptics whitelist", "whitelist_add") { }
+
+        protected override string GetIconName(MXGameFeelPlugin p) =>
+            p.Store.IsWhitelisted(p.LastFocusedExe) ? "whitelist_remove" : "whitelist_add";
+
         protected override void RunCommand(string actionParameter)
         {
             var p = (MXGameFeelPlugin)Plugin;
-            var exe = p.LastFocusedExe;
-            if (p.Store.BlacklistExe(exe))
-            {
-                p.StopAudioCapture();
-                p.RaiseRawEvent("game_impact_light");
-            }
+            p.ToggleWhitelistForFocusedApp();
+            this.ActionImageChanged();
         }
     }
 
-    public class OpenSettingsUiCommand : PluginDynamicCommand
+    public class OpenSettingsUiCommand : IconCommandBase
     {
-        public OpenSettingsUiCommand() : base("Open MX Game Feel Settings", "Open the local browser settings and test pulse page", "MX Game Feel") { }
+        public OpenSettingsUiCommand() : base("Settings", "Open MX Game Feel settings & test pulses", "open_settings") { }
+
         protected override void RunCommand(string actionParameter)
         {
             ((MXGameFeelPlugin)Plugin).SettingsServer.OpenInBrowser();

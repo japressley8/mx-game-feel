@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -42,7 +43,7 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
                         }
                     }
                 }
-                catch { /* Ignore transient Win32 access errors on elevated windows */ }
+                catch { }
 
                 await Task.Delay(350, ct);
             }
@@ -52,8 +53,8 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
         {
             try
             {
-                using var proc = Process.GetProcessById((int)pid);
-                var exeName = proc.ProcessName;
+                var exeName = GetProcessNameSafe(pid);
+                if (string.IsNullOrWhiteSpace(exeName)) return null;
 
                 var sb = new StringBuilder(256);
                 GetWindowText(hwnd, sb, sb.Capacity);
@@ -62,7 +63,7 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
                 bool isFs = false;
                 if (GetWindowRect(hwnd, out var winRect))
                 {
-                    var mon = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+                    var mon = MonitorFromWindow(hwnd, 2);
                     var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
                     if (GetMonitorInfo(mon, ref mi))
                     {
@@ -70,7 +71,7 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
                         int winH = winRect.Bottom - winRect.Top;
                         int monW = mi.rcMonitor.Right - mi.rcMonitor.Left;
                         int monH = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
-                        isFs = (winW >= monW - 16 && winH >= monH - 16);
+                        isFs = (winW >= monW - 32 && winH >= monH - 32);
                     }
                 }
 
@@ -82,6 +83,32 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
             }
         }
 
+        private static string? GetProcessNameSafe(uint pid)
+        {
+            // Preferred: PROCESS_QUERY_LIMITED_INFORMATION works even on EAC-protected games
+            IntPtr hProc = OpenProcess(0x1000, false, pid);
+            if (hProc != IntPtr.Zero)
+            {
+                try
+                {
+                    var pathBuf = new StringBuilder(1024);
+                    int size = pathBuf.Capacity;
+                    if (QueryFullProcessImageName(hProc, 0, pathBuf, ref size))
+                    {
+                        return Path.GetFileNameWithoutExtension(pathBuf.ToString());
+                    }
+                }
+                finally { CloseHandle(hProc); }
+            }
+
+            try
+            {
+                using var proc = Process.GetProcessById((int)pid);
+                return proc.ProcessName;
+            }
+            catch { return null; }
+        }
+
         public void Dispose() => _cts?.Cancel();
 
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -90,6 +117,9 @@ namespace Loupedeck.MXGameFeelPlugin.Engine
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
         [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr hObject);
 
         [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential)]

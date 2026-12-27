@@ -1,0 +1,8 @@
+﻿events:
+  - name: game_impact_light
+  - name: game_recoil
+  - name: game_impact_heavy
+  - name: game_rumble_pulse
+  - name: game_state_clunk
+  - name: game_state_damp
+  - name: game_alert_hit

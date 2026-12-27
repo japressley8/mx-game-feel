@@ -77,3 +77,5 @@ licenseUrl: https://opensource.org/licenses/MIT
 
 # URL of the plugin homepage. The URL is shown in Loupedeck Marketplace.
 #homePageUrl: https://github.com/myusername/myplugin
+
+HasHapticMapping: true
