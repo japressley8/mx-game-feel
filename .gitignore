@@ -1,5 +1,15 @@
-﻿bin/
+﻿# Build outputs & IDE files
+bin/
 obj/
 .vs/
 *.user
+*.suo
+*.tmp
+*.bak
+*.log
+.DS_Store
+Thumbs.db
+
+# Packaged Logi plugin binaries (published via GitHub Releases)
 *.lplug4
+dist/*.lplug4

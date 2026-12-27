@@ -9,22 +9,22 @@ type: plugin4
 name: MXGameFeel
 
 # Plugin name that is shown to the user.
-displayName: MXGameFeel
+displayName: MX Game Feel
 
 # Short description of the plugin.
-description: Add a short description of the plugin here.
+description: Low-latency, audio-driven haptic feedback for Logitech MX Master 4 with a 48-band 2D EQ, smart presets, and Actions Ring controls.
 
 # Name of the plugin library file.
 pluginFileName: MXGameFeelPlugin.dll
 
 # Plugin version.
-version: 1.0
+version: 1.0.0
 
 # Author of the plugin. The author can be a company or an individual developer.
-author: Jacobs-Desktop
+author: Jacob Pressley
 
 # Copyright information.
-copyright: Copyright © 2026 Jacobs-Desktop. All rights reserved.
+copyright: Copyright © 2026 Jacob Pressley. All rights reserved.
 
 
 # ==================================================================================================
@@ -73,9 +73,9 @@ licenseUrl: https://opensource.org/licenses/MIT
 # URL of the support page where the users can send improvement suggestions and report bugs.
 # The URL is shown in Loupedeck Marketplace. The page can be for example a GitHub issues page.
 # NOTE: This setting is recommended when publishing the plugin in Loupedeck Marketplace.
-#supportPageUrl: https://github.com/myusername/myplugin/issues
+supportPageUrl: https://github.com/japressley8/mx-game-feel/issues
 
 # URL of the plugin homepage. The URL is shown in Loupedeck Marketplace.
-#homePageUrl: https://github.com/myusername/myplugin
+homePageUrl: https://github.com/japressley8/mx-game-feel
 
 HasHapticMapping: true

@@ -932,7 +932,7 @@ namespace Loupedeck.MXGameFeelPlugin.Web
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Engine Telemetry</div>
+            <div class="card-title">Engine Diagnostics</div>
             <div class="card-desc">Real-time 2D zone energy and trigger counters</div>
           </div>
           <span class="badge" id="audio-status">Idle</span>
