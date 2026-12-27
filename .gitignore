@@ -13,3 +13,6 @@ Thumbs.db
 # Packaged Logi plugin binaries (published via GitHub Releases)
 *.lplug4
 dist/*.lplug4
+
+# Local Marketplace submission notes (not tracked on GitHub)
+MARKETPLACE_SUBMISSION.md
